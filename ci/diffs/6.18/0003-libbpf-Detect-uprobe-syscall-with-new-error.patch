@@ -1,0 +1,41 @@
+From 0817d650b80fcdee6e8ccd492ae142c5d565dc2c Mon Sep 17 00:00:00 2001
+From: Jiri Olsa <jolsa@kernel.org>
+Date: Fri, 3 Jul 2026 13:49:11 +0200
+Subject: [PATCH 2/2] libbpf: Detect uprobe syscall with new error
+
+In the previous optimized uprobe fix we changed the syscall
+error used for its detection from ENXIO to EPROTO.
+
+Changing related probe_uprobe_syscall detection check.
+
+[ Upstream commit 8cae54c586084c81ab80f6ab020192eb2ce7aa0b ]
+
+[ For 6.18: dropped the tools/lib/bpf/features.c hunk; 6.18's libbpf has no uprobe syscall feature probe. ]
+
+Fixes: 05738da0efa1 ("libbpf: Add uprobe syscall feature detection")
+Fixes: 554ba38456da ("uprobes/x86: Move optimized uprobe from nop5 to nop10")
+Signed-off-by: Jiri Olsa <jolsa@kernel.org>
+Signed-off-by: Peter Zijlstra (Intel) <peterz@infradead.org>
+Signed-off-by: Ingo Molnar <mingo@kernel.org>
+Acked-by: Andrii Nakryiko <andrii@kernel.org>
+Link: https://patch.msgid.link/20260703114917.238144-8-jolsa@kernel.org
+---
+ tools/testing/selftests/bpf/prog_tests/uprobe_syscall.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/tools/testing/selftests/bpf/prog_tests/uprobe_syscall.c b/tools/testing/selftests/bpf/prog_tests/uprobe_syscall.c
+index 0bb37435c..ba50071ac 100644
+--- a/tools/testing/selftests/bpf/prog_tests/uprobe_syscall.c
++++ b/tools/testing/selftests/bpf/prog_tests/uprobe_syscall.c
+@@ -766,7 +766,7 @@ static void test_uprobe_error(void)
+ 	long err = syscall(__NR_uprobe);
+ 
+ 	ASSERT_EQ(err, -1, "error");
+-	ASSERT_EQ(errno, ENXIO, "errno");
++	ASSERT_EQ(errno, EPROTO, "errno");
+ }
+ 
+ static void __test_uprobe_syscall(void)
+-- 
+2.43.0
+
