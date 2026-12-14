@@ -6,3 +6,11 @@ sockmap_ktls/tls tx cork
 sockmap_ktls/tls tx cork with push
 sockmap_ktls/tls tx egress with no buf
 sockmap_ktls/tls tx with pop
+# 6.18.y took upstream f38499ff45f5 ("bpf: Unclone skb head on
+# bpf_dynptr_write to skb metadata") as a Stable-dep-of 1c19f2b3b2f3, but not
+# its prerequisite 290fc0be09e2 ("net: Preserve metadata on pskb_expand_head").
+# The metadata dynptr of a cloned skb is now writable, but the unclone clears
+# the metadata and the write lands in the packet's Ethernet header instead.
+# This is a stable kernel bug, not a test problem.
+xdp_context_tuntap/clone_dynptr_rdonly_before_data_dynptr_write
+xdp_context_tuntap/clone_dynptr_rdonly_before_meta_dynptr_write
