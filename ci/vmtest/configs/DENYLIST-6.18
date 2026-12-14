@@ -1,1 +1,8 @@
 verif_scale_pyperf600 # failing since LLVM 18+
+# sockmap + kTLS is rejected since 6.18.y backported upstream 460e6486617c
+# ("tls: reject the combination of TLS and sockmap"). Upstream removed these
+# tests in faf89584e436 ("selftests/bpf: remove sockmap + ktls tests").
+sockmap_ktls/tls tx cork
+sockmap_ktls/tls tx cork with push
+sockmap_ktls/tls tx egress with no buf
+sockmap_ktls/tls tx with pop

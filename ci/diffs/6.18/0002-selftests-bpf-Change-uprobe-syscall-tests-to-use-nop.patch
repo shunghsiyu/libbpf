@@ -1,0 +1,127 @@
+From 95a608df5ec70937ad834586a358a8c849fe4c58 Mon Sep 17 00:00:00 2001
+From: Jiri Olsa <jolsa@kernel.org>
+Date: Fri, 3 Jul 2026 13:49:13 +0200
+Subject: [PATCH 1/2] selftests/bpf: Change uprobe syscall tests to use nop10
+
+Optimized uprobes are now on top of 10-bytes nop instructions,
+reflect that in existing tests.
+
+[ Upstream commit ec0596a0208318d66be7ae946c8964c41dccaa8d ]
+
+[ For 6.18: dropped the usdt.c and usdt_2.c hunks; 6.18 lacks the optimized USDT attach subtest they modify. ]
+
+Signed-off-by: Jiri Olsa <jolsa@kernel.org>
+Signed-off-by: Peter Zijlstra (Intel) <peterz@infradead.org>
+Signed-off-by: Ingo Molnar <mingo@kernel.org>
+Reviewed-by: Jakub Sitnicki <jakub@cloudflare.com>
+Link: https://patch.msgid.link/20260703114917.238144-10-jolsa@kernel.org
+---
+ .../selftests/bpf/benchs/bench_trigger.c      |  2 +-
+ .../selftests/bpf/prog_tests/uprobe_syscall.c | 30 +++++++++++--------
+ 2 files changed, 18 insertions(+), 14 deletions(-)
+
+diff --git a/tools/testing/selftests/bpf/benchs/bench_trigger.c b/tools/testing/selftests/bpf/benchs/bench_trigger.c
+index 1e2aff007..bfce0319f 100644
+--- a/tools/testing/selftests/bpf/benchs/bench_trigger.c
++++ b/tools/testing/selftests/bpf/benchs/bench_trigger.c
+@@ -395,7 +395,7 @@ static void *uprobe_producer_ret(void *input)
+ #ifdef __x86_64__
+ __nocf_check __weak void uprobe_target_nop5(void)
+ {
+-	asm volatile (".byte 0x0f, 0x1f, 0x44, 0x00, 0x00");
++	asm volatile (".byte 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00");
+ }
+ 
+ static void *uprobe_producer_nop5(void *input)
+diff --git a/tools/testing/selftests/bpf/prog_tests/uprobe_syscall.c b/tools/testing/selftests/bpf/prog_tests/uprobe_syscall.c
+index 955a37751..0bb37435c 100644
+--- a/tools/testing/selftests/bpf/prog_tests/uprobe_syscall.c
++++ b/tools/testing/selftests/bpf/prog_tests/uprobe_syscall.c
+@@ -17,7 +17,7 @@
+ #include "uprobe_syscall_executed.skel.h"
+ #include "bpf/libbpf_internal.h"
+ 
+-#define USDT_NOP .byte 0x0f, 0x1f, 0x44, 0x00, 0x00
++#define USDT_NOP .byte 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00
+ #include "usdt.h"
+ 
+ #pragma GCC diagnostic ignored "-Wattributes"
+@@ -26,7 +26,7 @@ __attribute__((aligned(16)))
+ __nocf_check __weak __naked unsigned long uprobe_regs_trigger(void)
+ {
+ 	asm volatile (
+-		".byte 0x0f, 0x1f, 0x44, 0x00, 0x00\n" /* nop5 */
++		".byte 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00\n" /* nop10 */
+ 		"movq $0xdeadbeef, %rax\n"
+ 		"ret\n"
+ 	);
+@@ -345,9 +345,9 @@ static void test_uretprobe_syscall_call(void)
+ __attribute__((aligned(16)))
+ __nocf_check __weak __naked void uprobe_test(void)
+ {
+-	asm volatile ("					\n"
+-		".byte 0x0f, 0x1f, 0x44, 0x00, 0x00	\n"
+-		"ret					\n"
++	asm volatile (
++		".byte 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00\n" /* nop10 */
++		"ret\n"
+ 	);
+ }
+ 
+@@ -388,14 +388,15 @@ static int find_uprobes_trampoline(void *tramp_addr)
+ 	return ret;
+ }
+ 
+-static unsigned char nop5[5] = { 0x0f, 0x1f, 0x44, 0x00, 0x00 };
++static unsigned char nop10[10]  = { 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 };
++static unsigned char lea_rsp[5] = { 0x48, 0x8d, 0x64, 0x24, 0x80 };
+ 
+-static void *find_nop5(void *fn)
++static void *find_nop10(void *fn)
+ {
+ 	int i;
+ 
+-	for (i = 0; i < 10; i++) {
+-		if (!memcmp(nop5, fn + i, 5))
++	for (i = 0; i < 128; i++) {
++		if (!memcmp(nop10, fn + i, 10))
+ 			return fn + i;
+ 	}
+ 	return NULL;
+@@ -420,7 +421,8 @@ static void *check_attach(struct uprobe_syscall_executed *skel, trigger_t trigge
+ 	ASSERT_EQ(skel->bss->executed, executed, "executed");
+ 
+ 	/* .. and check the trampoline is as expected. */
+-	call = (struct __arch_relative_insn *) addr;
++	ASSERT_OK(memcmp(addr, lea_rsp, 5), "lea_rsp");
++	call = (struct __arch_relative_insn *)(addr + 5);
+ 	tramp = (void *) (call + 1) + call->raddr;
+ 	ASSERT_EQ(call->op, 0xe8, "call");
+ 	ASSERT_OK(find_uprobes_trampoline(tramp), "uprobes_trampoline");
+@@ -430,9 +432,11 @@ static void *check_attach(struct uprobe_syscall_executed *skel, trigger_t trigge
+ 
+ static void check_detach(void *addr, void *tramp)
+ {
++	static const unsigned char nop10_prefix[] = { 0x66, 0x2e, 0x0f, 0x1f, 0x84 };
++
+ 	/* [uprobes_trampoline] stays after detach */
+ 	ASSERT_OK(find_uprobes_trampoline(tramp), "uprobes_trampoline");
+-	ASSERT_OK(memcmp(addr, nop5, 5), "nop5");
++	ASSERT_OK(memcmp(addr, nop10_prefix, 5), "nop10_prefix");
+ }
+ 
+ static void check(struct uprobe_syscall_executed *skel, struct bpf_link *link,
+@@ -568,8 +572,8 @@ static void test_uprobe_usdt(void)
+ 	void *addr;
+ 
+ 	errno = 0;
+-	addr = find_nop5(usdt_test);
+-	if (!ASSERT_OK_PTR(addr, "find_nop5"))
++	addr = find_nop10(usdt_test);
++	if (!ASSERT_OK_PTR(addr, "find_nop10"))
+ 		return;
+ 
+ 	skel = uprobe_syscall_executed__open_and_load();
+-- 
+2.43.0
+
