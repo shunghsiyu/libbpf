@@ -1,0 +1,40 @@
+From d98cbf36351bbc316124b146f98f5b79567522d8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 09:00:16 +0000
+Subject: [PATCH] bpf: Restore bpf_perf_event_read_value for tracing programs
+
+The 6.12 stable backport of upstream commit 6aca583f90b0 ("bpf:
+Streamline allowed helpers between tracing and base sets") drops the
+BPF_FUNC_perf_event_read_value case from bpf_tracing_func_proto(), on
+the assumption that bpf_base_func_proto() provides it. That only holds
+upstream since ee971630f20f ("bpf: Allow some trace helpers for all
+prog types"), which 6.12 does not have. As a result kprobe, tracepoint,
+raw_tp and tracing programs can no longer call the helper:
+
+  6: (85) call bpf_perf_event_read_value#55
+  program of this type cannot use helper bpf_perf_event_read_value#55
+
+which fails selftests/bpf pe_preserve_elems.
+
+It is the only helper the backport removes that 6.12's
+bpf_base_func_proto() does not provide, so restore just that case.
+---
+ kernel/trace/bpf_trace.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/kernel/trace/bpf_trace.c b/kernel/trace/bpf_trace.c
+index 6e17466e7..4de994859 100644
+--- a/kernel/trace/bpf_trace.c
++++ b/kernel/trace/bpf_trace.c
+@@ -1457,6 +1457,8 @@ bpf_tracing_func_proto(enum bpf_func_id func_id, const struct bpf_prog *prog)
+ 		return &bpf_get_smp_processor_id_proto;
+ 	case BPF_FUNC_perf_event_read:
+ 		return &bpf_perf_event_read_proto;
++	case BPF_FUNC_perf_event_read_value:
++		return &bpf_perf_event_read_value_proto;
+ #ifdef CONFIG_ARCH_HAS_NON_OVERLAPPING_ADDRESS_SPACE
+ 	case BPF_FUNC_probe_read:
+ 		return security_locked_down(LOCKDOWN_BPF_READ_KERNEL) < 0 ?
+-- 
+2.43.0
+
