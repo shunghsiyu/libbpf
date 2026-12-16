@@ -1,4 +1,4 @@
-From 957a8921e2fa19af05d18753dcc1fdb191893d72 Mon Sep 17 00:00:00 2001
+From 7f1112739b9e22ffac1aaa89c818e9f86bcb17d4 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 16 Dec 2026 04:45:37 +0000
 Subject: [PATCH 6.6] Revert "bpftool: Generated shadow variables for
@@ -20,11 +20,11 @@ commit 3644d285462a
 ("libbpf: Set btf_value_type_id of struct bpf_map for struct_ops.")
 commit 69e4a9d2b3f5 ("libbpf: Convert st_ops->data to shadow type.")
 
-Without the former, bpf_map__btf_value_type_id() is
-always 0 for struct_ops maps, so gen_st_ops_shadow_type() returns
--EINVAL and "bpftool gen skeleton" fails, silently and with exit code
-234, on every object that has a struct_ops map. For example, the BPF
-selftests no longer build:
+Without the former, bpf_map__btf_value_type_id() is always 0 for
+struct_ops maps, so gen_st_ops_shadow_type() returns -EINVAL and
+"bpftool gen skeleton" fails, silently and with exit code 234, on every
+object that has a struct_ops map. For example, the BPF selftests no
+longer build:
 
   GEN-SKEL [test_progs] bpf_cubic.skel.h
   make: *** [Makefile:624: .../bpf_cubic.skel.h] Error 234
