@@ -1,0 +1,26 @@
+#25/1    bpf_tcp_ca/dctcp:OK
+#25/2    bpf_tcp_ca/cubic:OK
+#25/3    bpf_tcp_ca/invalid_license:OK
+#25/4    bpf_tcp_ca/dctcp_fallback:OK
+#25/5    bpf_tcp_ca/rel_setsockopt:OK
+#25/6    bpf_tcp_ca/write_sk_pacing:OK
+#25/7    bpf_tcp_ca/incompl_cong_ops:OK
+#25/8    bpf_tcp_ca/unsupp_cong_op:OK
+#25/9    bpf_tcp_ca/update_ca:OK
+#25/10   bpf_tcp_ca/update_wrong:OK
+#25/11   bpf_tcp_ca/mixed_links:OK
+#25/12   bpf_tcp_ca/multi_links:OK
+#25/13   bpf_tcp_ca/link_replace:OK
+#25/14   bpf_tcp_ca/shadow_vars:OK
+#25/15   bpf_tcp_ca/shadow_vars_bad_flags:OK
+#25      bpf_tcp_ca:OK
+#70/1    dummy_st_ops/dummy_st_ops_attach:OK
+#70/2    dummy_st_ops/dummy_init_ret_value:OK
+#70/3    dummy_st_ops/dummy_init_ptr_arg:OK
+#70/4    dummy_st_ops/dummy_multiple_args:OK
+#70/5    dummy_st_ops/dummy_sleepable:OK
+#70/6    dummy_st_ops/test_unsupported_field_sleepable:OK
+#70      dummy_st_ops:OK
+#205     skeleton:OK
+#230     subskeleton:OK
+Summary: 4/21 PASSED, 0 SKIPPED, 0 FAILED

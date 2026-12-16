@@ -1,0 +1,124 @@
+From e9984600f7e9f97547029427aaea6bee1df29c64 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 16 Dec 2026 04:20:54 +0000
+Subject: [LOCAL TEST ONLY] LOCAL TEST ONLY: selftests/bpf: test struct_ops
+ shadow variables on 6.6
+
+---
+ .../selftests/bpf/prog_tests/bpf_tcp_ca.c     | 95 +++++++++++++++++++
+ 1 file changed, 95 insertions(+)
+
+diff --git a/tools/testing/selftests/bpf/prog_tests/bpf_tcp_ca.c b/tools/testing/selftests/bpf/prog_tests/bpf_tcp_ca.c
+index 1202b3362..47c288b4a 100644
+--- a/tools/testing/selftests/bpf/prog_tests/bpf_tcp_ca.c
++++ b/tools/testing/selftests/bpf/prog_tests/bpf_tcp_ca.c
+@@ -415,6 +415,97 @@ static void test_update_ca(void)
+ 	tcp_ca_update__destroy(skel);
+ }
+ 
++/* Mirrors TCP_CONG_* in include/net/tcp.h */
++#define SHADOW_TCP_CONG_NON_RESTRICTED	0x1
++#define SHADOW_TCP_CONG_INVALID		0x80
++
++static bool tcp_ca_allowed(const char *name)
++{
++	char buf[1024] = {};
++	ssize_t n;
++	int fd;
++
++	fd = open("/proc/sys/net/ipv4/tcp_allowed_congestion_control", O_RDONLY);
++	if (fd < 0)
++		return false;
++	n = read(fd, buf, sizeof(buf) - 1);
++	close(fd);
++	return n > 0 && strstr(buf, name);
++}
++
++static void test_shadow_vars(void)
++{
++	struct tcp_ca_update *skel;
++	struct bpf_link *link;
++	int err;
++
++	skel = tcp_ca_update__open();
++	if (!ASSERT_OK_PTR(skel, "open"))
++		return;
++
++	/* The shadow type reflects what was compiled into the object */
++	ASSERT_EQ(skel->struct_ops.ca_update_1->init,
++		  skel->progs.ca_update_1_init, "shadow_init_initial");
++	ASSERT_EQ(skel->struct_ops.ca_update_1->flags, 0, "shadow_flags_initial");
++
++	/* Replace a function pointer and a scalar through the shadow type */
++	skel->struct_ops.ca_update_1->init = skel->progs.ca_update_2_init;
++	skel->struct_ops.ca_update_1->flags = SHADOW_TCP_CONG_NON_RESTRICTED;
++	/* ca_update_1_init is no longer referenced by any struct_ops map */
++	bpf_program__set_autoload(skel->progs.ca_update_1_init, false);
++
++	err = tcp_ca_update__load(skel);
++	if (!ASSERT_OK(err, "load"))
++		goto out;
++
++	ASSERT_FALSE(tcp_ca_allowed("tcp_ca_update"), "not_allowed_before_attach");
++
++	link = bpf_map__attach_struct_ops(skel->maps.ca_update_1);
++	if (!ASSERT_OK_PTR(link, "attach_struct_ops"))
++		goto out;
++
++	/* flags written through the shadow type reached the kernel */
++	ASSERT_TRUE(tcp_ca_allowed("tcp_ca_update"), "allowed_after_attach");
++
++	do_test("tcp_ca_update", NULL);
++	/* init written through the shadow type is the one that ran */
++	ASSERT_EQ(skel->bss->ca1_cnt, 0, "ca1_cnt");
++	ASSERT_GT(skel->bss->ca2_cnt, 0, "ca2_cnt");
++
++	bpf_link__destroy(link);
++out:
++	tcp_ca_update__destroy(skel);
++}
++
++static void test_shadow_vars_bad_flags(void)
++{
++	struct tcp_ca_update *skel;
++	struct bpf_link *link;
++	int err;
++
++	skel = tcp_ca_update__open();
++	if (!ASSERT_OK_PTR(skel, "open"))
++		return;
++
++	/* bpf_tcp_ca_init_member() rejects flags outside TCP_CONG_MASK, so
++	 * attaching fails only if the shadow value is propagated.
++	 */
++	skel->struct_ops.ca_update_2->flags = SHADOW_TCP_CONG_INVALID;
++
++	err = tcp_ca_update__load(skel);
++	if (!ASSERT_OK(err, "load"))
++		goto out;
++
++	link = bpf_map__attach_struct_ops(skel->maps.ca_update_2);
++	if (!ASSERT_ERR_PTR(link, "attach_struct_ops")) {
++		bpf_link__destroy(link);
++		goto out;
++	}
++	ASSERT_EQ(libbpf_get_error(link), -EINVAL, "attach_err");
++out:
++	tcp_ca_update__destroy(skel);
++}
++
+ static void test_update_wrong(void)
+ {
+ 	struct tcp_ca_update *skel;
+@@ -569,4 +660,8 @@ void test_bpf_tcp_ca(void)
+ 		test_multi_links();
+ 	if (test__start_subtest("link_replace"))
+ 		test_link_replace();
++	if (test__start_subtest("shadow_vars"))
++		test_shadow_vars();
++	if (test__start_subtest("shadow_vars_bad_flags"))
++		test_shadow_vars_bad_flags();
+ }
+-- 
+2.43.0
+

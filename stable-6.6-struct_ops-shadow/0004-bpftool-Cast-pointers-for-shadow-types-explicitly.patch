@@ -1,0 +1,45 @@
+From 605cae29789903fe42ee6779311d7c239f22618e Mon Sep 17 00:00:00 2001
+From: Kui-Feng Lee <thinker.li@gmail.com>
+Date: Mon, 11 Mar 2024 18:37:26 -0700
+Subject: [PATCH 6.6 4/5] bpftool: Cast pointers for shadow types explicitly.
+
+[ Upstream commit c2a0257c1edf16c6acd2afac7572d7e9043b6577 ]
+
+According to a report, skeletons fail to assign shadow pointers when being
+compiled with C++ programs. Unlike C doing implicit casting for void
+pointers, C++ requires an explicit casting.
+
+To support C++, we do explicit casting for each shadow pointer.
+
+Also add struct_ops_module.skel.h to test_cpp to validate C++
+compilation as part of BPF selftests.
+
+Signed-off-by: Kui-Feng Lee <thinker.li@gmail.com>
+Signed-off-by: Andrii Nakryiko <andrii@kernel.org>
+Acked-by: Yonghong Song <yonghong.song@linux.dev>
+Acked-by: Quentin Monnet <quentin@isovalent.com>
+Link: https://lore.kernel.org/bpf/20240312013726.1780720-1-thinker.li@gmail.com
+[ shung-hsi.yu: drop the test_cpp.cpp hunk; it includes struct_ops_module.skel.h,
+  which depends on struct_ops support for kernel modules that is not
+  present in 6.6. ]
+---
+ tools/bpf/bpftool/gen.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/tools/bpf/bpftool/gen.c b/tools/bpf/bpftool/gen.c
+index bf010702e..b1a2bf874 100644
+--- a/tools/bpf/bpftool/gen.c
++++ b/tools/bpf/bpftool/gen.c
+@@ -1102,7 +1102,8 @@ static void gen_st_ops_shadow_init(struct btf *btf, struct bpf_object *obj)
+ 			continue;
+ 		codegen("\
+ 			\n\
+-				obj->struct_ops.%1$s = bpf_map__initial_value(obj->maps.%1$s, NULL);\n\
++				obj->struct_ops.%1$s = (typeof(obj->struct_ops.%1$s))\n\
++					bpf_map__initial_value(obj->maps.%1$s, NULL);\n\
+ 			\n\
+ 			", ident);
+ 	}
+-- 
+2.43.0
+
